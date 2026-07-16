@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://inventory:inventory@db:5432/inventory
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: change-this-production-secret-to-a-long-random-value
+      TRUSTED_HOSTS: localhost,127.0.0.1,api
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+  worker:
+    build: .
+    command: celery -A worker.celery_app worker --loglevel=INFO
+    environment:
+      DATABASE_URL: postgresql+psycopg://inventory:inventory@db:5432/inventory
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: change-this-production-secret-to-a-long-random-value
+    depends_on: [db,redis]
+volumes:
+  postgres_data:
